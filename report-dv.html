@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DoubleVerify · Programmatic Campaign Report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --dv-green:   #00c389;
+    --dv-green2:  #00e6a1;
+    --bg:         #06101e;
+    --bg-card:    #0b1a2e;
+    --bg-card2:   #0f2040;
+    --text:       #e8f0ff;
+    --text-dim:   #7a92b8;
+    --text-muted: #3d5270;
+    --border:     rgba(255,255,255,0.07);
+    --bs:         #f59e0b;
+    --fraud:      #ef4444;
+    --geo:        #a855f7;
+    --blue:       #3b82f6;
+    --good:       #00c389;
+    --warn:       #f59e0b;
+    --bad:        #ef4444;
+    --grid:       rgba(255,255,255,0.04);
+  }
+
+  html { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    font-variant-numeric: tabular-nums;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,195,137,0.3) transparent;
+  }
+
+  /* ── HEADER ───────────────────────────────────── */
+  .top-bar {
+    position: fixed; top: 0; left: 0; right: 0; height: 5px; z-index: 200;
+    background: linear-gradient(90deg, #00c389 0%, #0066ff 50%, #a855f7 100%);
+  }
+  .logo {
+    position: fixed; top: 14px; left: 22px; z-index: 200;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.3px;
+    color: var(--dv-green);
+  }
+  .logo span { color: var(--text-muted); font-weight: 400; }
+  .slide-counter { display: none; }
+
+  /* ── PRESENTATION ────────────────────────────── */
+  .presentation { width: 100%; }
+  .slides-track { display: block; }
+  .slide {
+    width: 100%;
+    padding: 64px 60px 60px;
+    position: relative;
+    background: radial-gradient(ellipse at 20% 10%, rgba(0,195,137,0.04) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 90%, rgba(0,102,255,0.04) 0%, transparent 60%),
+                var(--bg);
+  }
+  .slide::before {
+    content: '';
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .slide-divider {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 28px 60px;
+    background: var(--bg);
+  }
+  .slide-divider::before {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent 0%, rgba(0,195,137,0.4) 100%);
+  }
+  .slide-divider::after {
+    content: attr(data-label);
+    flex-shrink: 0;
+    padding: 6px 20px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase;
+    color: var(--dv-green);
+    border: 1px solid rgba(0,195,137,0.25);
+    border-radius: 20px;
+    background: rgba(0,195,137,0.07);
+    margin: 0 20px;
+  }
+  .slide-divider .div-line-right {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(0,102,255,0.4) 0%, transparent 100%);
+  }
+
+  /* ── NAV — hidden in scroll mode ── */
+  .nav-btn { display: none; }
+  .dots { display: none; }
+
+  /* ── SLIDE HEADER ───────────────────────────── */
+  .tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(0,195,137,0.1); border: 1px solid rgba(0,195,137,0.22);
+    color: var(--dv-green); font-size: 10px; font-weight: 700;
+    letter-spacing: 1.8px; text-transform: uppercase;
+    padding: 4px 12px; border-radius: 20px; margin-bottom: 8px;
+  }
+  h1 {
+    font-size: 26px; font-weight: 800; color: var(--text);
+    line-height: 1.15; margin-bottom: 4px;
+  }
+  h1 em { font-style: normal; color: var(--dv-green); }
+  .sub {
+    font-size: 13px; color: var(--text-dim); margin-bottom: 22px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .sub-pill {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 20px; padding: 3px 10px; font-size: 11px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .sub-pill span { color: var(--text); font-weight: 600; }
+
+  /* ── KPI CARDS ──────────────────────────────── */
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr);
+    gap: 10px; margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px; position: relative; overflow: hidden;
+  }
+  .kpi::after {
+    content: ''; position: absolute;
+    bottom: 0; left: 0; right: 0; height: 3px;
+    border-radius: 0 0 10px 10px;
+  }
+  .kpi.blue::after   { background: var(--blue); }
+  .kpi.green::after  { background: var(--good); }
+  .kpi.amber::after  { background: var(--warn); }
+  .kpi.red::after    { background: var(--bad); }
+  .kpi-label {
+    font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px;
+    text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 22px; font-weight: 800; color: var(--text);
+    line-height: 1; margin-bottom: 3px;
+  }
+  .kpi-note { font-size: 10px; color: var(--text-muted); }
+  .kpi-badge {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 4px; margin-top: 5px;
+  }
+  .kpi-badge.good { background: rgba(0,195,137,0.12); color: var(--good); }
+  .kpi-badge.warn { background: rgba(245,158,11,0.12); color: var(--warn); }
+  .kpi-badge.bad  { background: rgba(239, 68, 68, 0.12); color: var(--bad); }
+  .kpi-bar {
+    height: 3px; background: rgba(255,255,255,0.06);
+    border-radius: 2px; margin-top: 8px; overflow: hidden;
+  }
+  .kpi-bar-fill { height: 100%; border-radius: 2px; }
+
+  /* ── CHARTS GRID ────────────────────────────── */
+  .charts-2 {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 14px; margin-bottom: 14px;
+  }
+  .charts-3 {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px; margin-bottom: 14px;
+  }
+  .charts-full { margin-bottom: 14px; }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px;
+  }
+  .card-title {
+    font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 2px;
+  }
+  .card-sub {
+    font-size: 10px; color: var(--text-muted); margin-bottom: 14px;
+  }
+  canvas { display: block; }
+
+  /* ── INSIGHT BOXES ──────────────────────────── */
+  .insights {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 10px; margin-bottom: 12px;
+  }
+  .insight {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-left: 3px solid var(--good);
+    border-radius: 8px; padding: 12px 14px;
+  }
+  .insight.warn { border-left-color: var(--warn); }
+  .insight.bad  { border-left-color: var(--bad); }
+  .insight h4 {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.6px;
+    text-transform: uppercase; color: var(--good); margin-bottom: 5px;
+  }
+  .insight.warn h4 { color: var(--warn); }
+  .insight.bad  h4 { color: var(--bad); }
+  .insight p    { font-size: 11px; color: var(--text-dim); line-height: 1.55; }
+  .insight p strong { color: var(--text); }
+
+  /* ── RECOMMENDATIONS ────────────────────────── */
+  .recs {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 10px; margin-top: 12px;
+  }
+  .rec {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .rec-n {
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(0,195,137,0.1); border: 1.5px solid rgba(0,195,137,0.35);
+    color: var(--dv-green); font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .rec h4 { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .rec p  { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+  .rec p strong { color: var(--text); }
+
+  /* ── LEGEND CHIP ────────────────────────────── */
+  .legend-row {
+    display: flex; gap: 16px; align-items: center;
+    margin-bottom: 10px; flex-wrap: wrap;
+  }
+  .legend-chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--text-dim);
+  }
+  .legend-chip .dot2 {
+    width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+  }
+
+  /* ── DIAGONAL SPLIT LEGEND ────────────────── */
+  .split-legend {
+    display: flex; align-items: center; gap: 18px;
+    margin-top: 10px; flex-wrap: wrap;
+  }
+  .split-legend-item {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 10.5px; color: var(--text-dim);
+  }
+  .swatch {
+    width: 20px; height: 20px; border-radius: 3px; flex-shrink: 0;
+  }
+  .swatch-gr  { background: linear-gradient(135deg, rgba(0,195,137,0.85) 50%, rgba(239,68,68,0.85) 50%); }
+  .swatch-br  { background: linear-gradient(135deg, rgba(59,130,246,0.85) 50%, rgba(239,68,68,0.85) 50%); }
+  .swatch-avg {
+    width: 22px; height: 0;
+    border-top: 2px dashed #f59e0b; flex-shrink: 0;
+  }
+
+  /* Responsive */
+  @media (max-width: 1100px) {
+    .slide { padding: 64px 36px 60px; }
+    .slide-divider { padding: 28px 36px; }
+    .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+    h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar"></div>
+<div class="logo">DoubleVerify <span>| Programmatic Report</span></div>
+
+<div class="presentation">
+<div class="slides-track" id="track">
+
+<!-- ═══════════════════════════════════════════════════════════════
+     SLIDE 1 — OVERALL CAMPAIGN SUMMARY
+═══════════════════════════════════════════════════════════════════ -->
+<div class="slide" id="s0">
+
+  <div class="tag">📊 Slide 01 of 03</div>
+  <h1>Overall Campaign <em>Performance Dashboard</em></h1>
+  <div class="sub">
+    Aggregated KPIs across all ad groups, domains &amp; supply paths
+    <div class="sub-pill">Total Requests <span>27.5M</span></div>
+    <div class="sub-pill">Total Blocks <span>4.1M</span></div>
+    <div class="sub-pill">Viewable Impressions <span>11.5M</span></div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi blue">
+      <div class="kpi-label">Total Requests</div>
+      <div class="kpi-val">27.5M</div>
+      <div class="kpi-note">Bid requests sent</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:100%;background:var(--blue)"></div></div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Monitored Imps</div>
+      <div class="kpi-val">23.4M</div>
+      <div class="kpi-note">85.1% of requests</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:85%;background:var(--blue)"></div></div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Viewable Imps</div>
+      <div class="kpi-val">11.5M</div>
+      <div class="kpi-note">Of measured impressions</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:55%;background:var(--good)"></div></div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-label">Viewability Rate</div>
+      <div class="kpi-val">55.3%</div>
+      <div class="kpi-note">IAB benchmark: 65%+</div>
+      <span class="kpi-badge warn">↓ 9.7pp below target</span>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:55.3%;background:var(--warn)"></div></div>
+    </div>
+    <div class="kpi amber">
+      <div class="kpi-label">Block Rate</div>
+      <div class="kpi-val">14.9%</div>
+      <div class="kpi-note">Industry target: &lt;10%</div>
+      <span class="kpi-badge warn">↑ 4.9pp above target</span>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:14.9%;background:var(--warn)"></div></div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Measurement Rate</div>
+      <div class="kpi-val">89.1%</div>
+      <div class="kpi-note">Of monitored impressions</div>
+      <span class="kpi-badge good">✓ Strong coverage</span>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:89.1%;background:var(--good)"></div></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Impression Delivery Funnel</div>
+      <div class="card-sub">Volume at each stage of the campaign delivery pipeline</div>
+      <div style="height:200px"><canvas id="c-funnel"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Block Reason Distribution</div>
+      <div class="card-sub">Composition of 4.1M total blocks by primary reason · some overlap across categories</div>
+      <div style="height:200px"><canvas id="c-donut"></canvas></div>
+    </div>
+  </div>
+
+  <div class="insights">
+    <div class="insight bad">
+      <h4>⚠ Viewability Gap</h4>
+      <p>At <strong>55.3%</strong>, the campaign trails the 65% IAB/MRC benchmark by nearly 10 percentage points — signalling placement and domain targeting must be overhauled.</p>
+    </div>
+    <div class="insight warn">
+      <h4>🚫 Elevated Block Rate</h4>
+      <p>Nearly <strong>1 in 7</strong> monitored impressions is blocked post-bid. Converting to pre-bid filtering will eliminate this wasted spend and protect CPM efficiency.</p>
+    </div>
+    <div class="insight">
+      <h4>✓ Measurement Healthy</h4>
+      <p><strong>89.1%</strong> measurement rate confirms solid DV tag coverage, giving high-confidence viewability data as the foundation for optimization decisions.</p>
+    </div>
+  </div>
+
+</div>
+
+<div class="slide-divider" data-label="Slide 02 · Viewable Rate Optimization"><span class="div-line-right"></span></div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     SLIDE 2 — VIEWABLE RATE OPTIMIZATION
+═══════════════════════════════════════════════════════════════════ -->
+<div class="slide" id="s1">
+
+  <div class="tag">👁 Slide 02 of 03</div>
+  <h1>Viewable Rate <em>Optimization Strategy</em></h1>
+  <div class="sub">
+    Identifying high &amp; low viewability segments · campaign average <strong style="color:var(--warn)">55.3%</strong> vs IAB benchmark <strong style="color:var(--good)">65%</strong>
+    <div class="sub-pill">Top domain <span>97.0%</span></div>
+    <div class="sub-pill">Worst domain <span>7.7%</span></div>
+    <div class="sub-pill">Underperforming AGs <span>5 / 10</span></div>
+  </div>
+
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Domain Viewability — Top 5 &amp; Bottom 5</div>
+      <div class="card-sub">Viewable rate by Actual Delivery Domain (min threshold applied)</div>
+      <div style="height:255px"><canvas id="c-domain-view"></canvas></div>
+      <div class="split-legend">
+        <div class="split-legend-item"><div class="swatch swatch-gr"></div>Viewability Rate</div>
+        <div class="split-legend-item"><div class="swatch-avg"></div>Campaign avg 55.3%</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Ad Group Viewability (All 10)</div>
+      <div class="card-sub">Ranked by viewable rate · above / below campaign avg 55.3%</div>
+      <div style="height:255px"><canvas id="c-ag-view"></canvas></div>
+      <div class="split-legend">
+        <div class="split-legend-item"><div class="swatch swatch-gr"></div>Viewability Rate</div>
+        <div class="split-legend-item"><div class="swatch-avg"></div>Campaign avg 55.3%</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card charts-full">
+    <div class="card-title">SSP / Exchange Viewability Performance</div>
+    <div class="card-sub">Viewable rate by supply-side platform · above / below campaign avg 55.3%</div>
+    <div style="height:140px"><canvas id="c-ssp-view"></canvas></div>
+    <div class="split-legend">
+      <div class="split-legend-item"><div class="swatch swatch-br"></div>Viewability Rate</div>
+      <div class="split-legend-item"><div class="swatch-avg"></div>Campaign avg 55.3%</div>
+    </div>
+  </div>
+
+  <div class="recs">
+    <div class="rec">
+      <div class="rec-n">1</div>
+      <div>
+        <h4>Exclude Low-Viewability Domains Immediately</h4>
+        <p>Add <strong>mailbox.com (7.7%)</strong>, crowd.com (8.5%), rigid.com (11.7%), excuse.com (13.5%) and remarkable.com (13.6%) to DSP domain blocklist — all deliver fewer than 1 in 7 impressions as viewable.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">2</div>
+      <div>
+        <h4>Negotiate PMP Deals on Premium Domains</h4>
+        <p><strong>magic.com (97.0%)</strong>, permit.com (93.6%) and endurable.com (91.7%) are elite performers. Secure Private Marketplace deals to lock in guaranteed, viewable inventory at scale.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">3</div>
+      <div>
+        <h4>Remediate Underperforming Ad Groups</h4>
+        <p><strong>AG 900 (30.2%)</strong>, AG 300 (37.1%), AG 200 (37.3%) and AG 100 (37.7%) are all below 40%. Audit placement targeting, bid floors and creative formats for each — these four alone drag the campaign average down.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">4</div>
+      <div>
+        <h4>Apply Viewability Floor on Low-Performing SSPs</h4>
+        <p><strong>Exchange 5 (34.7%)</strong> and Exchange 7 (38.8%) consistently underperform. Set a 50% viewability floor for these exchanges or reduce allocation until performance improves.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="slide-divider" data-label="Slide 03 · Block Rate Minimization"><span class="div-line-right"></span></div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     SLIDE 3 — BLOCK RATE MINIMIZATION
+═══════════════════════════════════════════════════════════════════ -->
+<div class="slide" id="s2">
+
+  <div class="tag">🛑 Slide 03 of 03</div>
+  <h1>Block Rate <em>Minimization Plan</em></h1>
+  <div class="sub">
+    4.1M total blocks · Brand Safety 83% · Fraud/SIVT 17% · Out of Geo 0.7%
+    <div class="sub-pill">Worst domain <span>100% block rate</span></div>
+    <div class="sub-pill">Top 2 AGs <span>88% of all blocks</span></div>
+    <div class="sub-pill">Pre-bid opportunity <span>4.1M blocks</span></div>
+  </div>
+
+  <div class="legend-row">
+    <div class="legend-chip"><div class="dot2" style="background:rgba(245,158,11,0.85)"></div>Brand Safety</div>
+    <div class="legend-chip"><div class="dot2" style="background:rgba(239,68,68,0.85)"></div>Fraud / SIVT</div>
+    <div class="legend-chip"><div class="dot2" style="background:rgba(168,85,247,0.85)"></div>Out of Geo</div>
+    <div style="font-size:10px;color:var(--text-muted);margin-left:auto">Values in thousands (K). Some overlap between block categories.</div>
+  </div>
+
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Top 10 Blocked Domains — Volume &amp; Reason</div>
+      <div class="card-sub">Stacked by block reason · values in thousands (K)</div>
+      <div style="height:290px"><canvas id="c-domain-block"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Ad Group Block Volume &amp; Reason</div>
+      <div class="card-sub">Stacked by block reason · AG 800 + AG 100 = 88% of all campaign blocks</div>
+      <div style="height:290px"><canvas id="c-ag-block"></canvas></div>
+    </div>
+  </div>
+
+  <div class="insights" style="margin-bottom:10px">
+    <div class="insight bad">
+      <h4>🔴 Priority: AG 800 &amp; AG 100</h4>
+      <p>These two ad groups generate <strong>3.6M of 4.1M</strong> total blocks (88%). AG 100 has a 32.8% block rate — nearly 1 in 3 requests blocked. Fix these first for maximum impact.</p>
+    </div>
+    <div class="insight warn">
+      <h4>⚡ Deploy Pre-bid Filtering</h4>
+      <p>Transitioning from post-bid blocking to <strong>pre-bid Brand Safety &amp; Fraud segments</strong> prevents DSP bidding on non-qualifying inventory, recovering budget and improving win rates.</p>
+    </div>
+    <div class="insight">
+      <h4>📍 Geo Leakage Detected</h4>
+      <p><strong>AG 900 (27.8% geo blocks)</strong> and phone.com (24.8% geo blocks) indicate the campaign is bidding on inventory outside its geographic targets. Audit SSP supply path settings.</p>
+    </div>
+  </div>
+
+  <div class="recs">
+    <div class="rec">
+      <div class="rec-n">1</div>
+      <div>
+        <h4>Blacklist 100%-Blocked Domains Now</h4>
+        <p><strong>fraudsite.com</strong> (332K blocks, 100% Fraud/SIVT) and <strong>fakenews.com</strong> (5.1K blocks, 100% Brand Safety) have zero valid impressions. Remove from all exchange bidding immediately to stop pure budget waste.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">2</div>
+      <div>
+        <h4>Pre-bid Brand Safety for sad.com &amp; AG 100</h4>
+        <p><strong>sad.com</strong> accounts for 2.85M blocks (70.6% block rate, 100% Brand Safety). <strong>AG 100</strong> has a 32.8% block rate driven 99.7% by Brand Safety. Enable pre-bid BS segments on these placements to stop bidding before the auction.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">3</div>
+      <div>
+        <h4>Fraud Pre-bid Segments for AG 400, 500, 1000</h4>
+        <p><strong>AG 400 (78.7% Fraud)</strong>, AG 500 (86.7% Fraud) and AG 1000 (70.8% Fraud) are heavily impacted by SIVT. Apply Fraud/SIVT pre-bid segments at line-item level to eliminate these blocks before auction entry.</p>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="rec-n">4</div>
+      <div>
+        <h4>Geo-Targeting Audit for AG 900 &amp; phone.com</h4>
+        <p><strong>AG 900</strong> has 25K Out of Geo blocks (27.8% of its blocks). <strong>phone.com</strong> has 27.7K geo blocks (24.8%). Verify geographic targeting parameters and SSP supply-path routing to align with campaign regions.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+<!-- end slides -->
+</div>
+</div>
+
+<script>
+// ── Chart.js Globals ─────────────────────────────────────────────
+Chart.defaults.color = '#7a92b8';
+Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+Chart.defaults.font.size = 11;
+const gc = 'rgba(255,255,255,0.05)';
+const avgLine = (n, v, lbl) => ({
+  label: lbl || `Campaign Avg (${v}%)`,
+  data: new Array(n).fill(v),
+  type: 'line',
+  borderColor: '#f59e0b',
+  borderWidth: 1.5,
+  borderDash: [5, 4],
+  pointRadius: 0,
+  fill: false,
+  order: 0,
+});
+
+// ── SLIDE 1: Funnel ──────────────────────────────────────────────
+new Chart(document.getElementById('c-funnel'), {
+  type: 'bar',
+  data: {
+    labels: ['Requests', 'Monitored', 'Measured', 'Viewable'],
+    datasets: [{
+      label: 'Volume',
+      data: [27464010, 23360052, 20819986, 11521860],
+      backgroundColor: [
+        'rgba(59,130,246,0.6)',
+        'rgba(0,195,137,0.5)',
+        'rgba(0,195,137,0.65)',
+        'rgba(0,195,137,0.9)',
+      ],
+      borderColor: ['#3b82f6','#00c389','#00c389','#00e6a1'],
+      borderWidth: 1.5,
+      borderRadius: 5,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${(ctx.raw/1e6).toFixed(2)}M` } }
+    },
+    scales: {
+      x: { grid: { color: gc }, ticks: { callback: v => `${(v/1e6).toFixed(0)}M` } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// ── SLIDE 1: Donut ───────────────────────────────────────────────
+new Chart(document.getElementById('c-donut'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Brand Safety', 'Fraud / SIVT', 'Out of Geo'],
+    datasets: [{
+      data: [3387795, 701087, 29786],
+      backgroundColor: ['rgba(245,158,11,0.85)', 'rgba(239,68,68,0.85)', 'rgba(168,85,247,0.85)'],
+      borderColor: '#0b1a2e',
+      borderWidth: 3,
+      hoverOffset: 8,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    cutout: '62%',
+    plugins: {
+      legend: { position: 'right', labels: { padding: 16, boxWidth: 13, boxHeight: 13 } },
+      tooltip: {
+        callbacks: {
+          label: ctx => {
+            const t = ctx.dataset.data.reduce((a,b)=>a+b,0);
+            return ` ${(ctx.raw/1000).toFixed(0)}K blocks · ${((ctx.raw/t)*100).toFixed(1)}%`;
+          }
+        }
+      }
+    }
+  }
+});
+
+// ── SLIDE 2: Domain Viewability ──────────────────────────────────
+const domV = [97.0, 93.6, 91.7, 89.7, 88.9, 13.6, 13.5, 11.7, 8.5, 7.7];
+const domL = ['magic.com','permit.com','endurable.com','bushes.com','telling.com',
+              'remarkable.com','excuse.com','rigid.com','crowd.com','mailbox.com'];
+new Chart(document.getElementById('c-domain-view'), {
+  type: 'bar',
+  data: {
+    labels: domL,
+    datasets: [
+      {
+        label: 'Viewability Rate',
+        data: domV,
+        backgroundColor: domV.map(v => v >= 55.3 ? 'rgba(0,195,137,0.7)' : 'rgba(239,68,68,0.7)'),
+        borderColor:      domV.map(v => v >= 55.3 ? '#00c389' : '#ef4444'),
+        borderWidth: 1.5,
+        borderRadius: 4,
+        order: 1,
+      },
+      avgLine(10, 55.3)
+    ]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } }
+    },
+    scales: {
+      x: { min:0, max:100, grid:{color:gc}, ticks:{ callback:v=>`${v}%` } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// ── SLIDE 2: Ad Group Viewability ────────────────────────────────
+const agV = [72.1, 67.8, 63.5, 62.4, 56.3, 48.3, 37.7, 37.3, 37.1, 30.2];
+const agL = ['AG 1000','AG 500','AG 700','AG 800','AG 600','AG 400','AG 100','AG 200','AG 300','AG 900'];
+new Chart(document.getElementById('c-ag-view'), {
+  type: 'bar',
+  data: {
+    labels: agL,
+    datasets: [
+      {
+        label: 'Viewability Rate',
+        data: agV,
+        backgroundColor: agV.map(v => v >= 55.3 ? 'rgba(0,195,137,0.7)' : 'rgba(239,68,68,0.7)'),
+        borderWidth: 0,
+        borderRadius: 4,
+        order: 1,
+      },
+      avgLine(10, 55.3)
+    ]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } }
+    },
+    scales: {
+      x: { min:0, max:100, grid:{color:gc}, ticks:{ callback:v=>`${v}%` } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// ── SLIDE 2: SSP ─────────────────────────────────────────────────
+const sspV = [75.1, 74.2, 62.2, 49.7, 45.9, 44.2, 40.5, 38.8, 34.7];
+const sspL = ['SSP 8','SSP 1','SSP 2','SSP 4','SSP 9','SSP 10','SSP 6','SSP 7','SSP 5'];
+new Chart(document.getElementById('c-ssp-view'), {
+  type: 'bar',
+  data: {
+    labels: sspL,
+    datasets: [
+      {
+        label: 'Viewability Rate',
+        data: sspV,
+        backgroundColor: sspV.map(v => v >= 55.3 ? 'rgba(59,130,246,0.7)' : 'rgba(239,68,68,0.7)'),
+        borderWidth: 0,
+        borderRadius: 4,
+        order: 1,
+      },
+      avgLine(9, 55.3)
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } }
+    },
+    scales: {
+      y: { min:0, max:100, grid:{color:gc}, ticks:{ callback:v=>`${v}%` } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ── SLIDE 3: Domain Block Stacked ────────────────────────────────
+const dbL = ['sad.com','cup.com','fraudsite.com','happy.com','phone.com',
+             'permit.com','wool.com','fakenews.com','wall.com','ultimate.com'];
+const dbBS    = [2852324, 425246,      0,  13406, 33255,  11285, 24604, 5148, 3240,    2].map(v=>v/1000);
+const dbFraud = [   6146,  46935, 332289, 147632, 50561,  92700,  6524,    7, 2056, 4547].map(v=>v/1000);
+const dbGeo   = [    870,      0,      0,    115, 27671,      4,     7,    0,    7,    0].map(v=>v/1000);
+
+new Chart(document.getElementById('c-domain-block'), {
+  type: 'bar',
+  data: {
+    labels: dbL,
+    datasets: [
+      { label: 'Brand Safety',  data: dbBS,    backgroundColor: 'rgba(245,158,11,0.82)', borderWidth:0 },
+      { label: 'Fraud / SIVT',  data: dbFraud, backgroundColor: 'rgba(239,68,68,0.82)',  borderWidth:0 },
+      { label: 'Out of Geo',    data: dbGeo,   backgroundColor: 'rgba(168,85,247,0.82)', borderWidth:0 },
+    ]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toFixed(1)}K` } }
+    },
+    scales: {
+      x: { stacked: true, grid:{color:gc}, ticks:{ callback:v=>`${v}K` } },
+      y: { stacked: true, grid:{display:false} }
+    }
+  }
+});
+
+// ── SLIDE 3: Ad Group Block Stacked ─────────────────────────────
+const agbL = ['AG 800','AG 100','AG 700','AG 900','AG 400','AG 500','AG 1000','AG 600'];
+const agbBS    = [1551072, 1563703, 205275, 27149, 19850,  5428, 11088, 3913].map(v=>v/1000);
+const agbFraud = [ 509663,    6306,  19053, 38144, 68333, 31667, 24310, 3436].map(v=>v/1000);
+const agbGeo   = [   2425,    2119,      0, 25094,     0,     0,     3,    0].map(v=>v/1000);
+
+new Chart(document.getElementById('c-ag-block'), {
+  type: 'bar',
+  data: {
+    labels: agbL,
+    datasets: [
+      { label: 'Brand Safety',  data: agbBS,    backgroundColor: 'rgba(245,158,11,0.82)', borderWidth:0 },
+      { label: 'Fraud / SIVT',  data: agbFraud, backgroundColor: 'rgba(239,68,68,0.82)',  borderWidth:0 },
+      { label: 'Out of Geo',    data: agbGeo,   backgroundColor: 'rgba(168,85,247,0.82)', borderWidth:0 },
+    ]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toFixed(1)}K` } }
+    },
+    scales: {
+      x: { stacked: true, grid:{color:gc}, ticks:{ callback:v=>`${v}K` } },
+      y: { stacked: true, grid:{display:false} }
+    }
+  }
+});
+</script>
+</body>
+</html>
